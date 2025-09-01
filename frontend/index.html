@@ -1,0 +1,550 @@
+<!DOCTYPE html>
+<html lang="zh-cn">
+<head>
+    <meta charset="UTF-8">
+    <title>串口调试助手</title>
+    <style>
+    body {
+        font-family: 'Segoe UI', 'Arial', sans-serif;
+        margin: 0;
+        background: #f4f6fa;
+    }
+    .container {
+        max-width: 1400px;
+        margin: 40px auto;
+        background: #fff;
+        border-radius: 16px;
+        box-shadow: 0 4px 24px rgba(0,0,0,0.08);
+        padding: 32px 48px 28px 48px;
+    }
+    h2, h3 {
+        margin-top: 0;
+        color: #357ABD;
+        font-weight: 600;
+    }
+    .row {
+        margin-bottom: 18px;
+        display: flex;
+        align-items: center;
+    }
+    label {
+        width: 80px;
+        display: inline-block;
+        color: #333;
+        font-size: 15px;
+    }
+    input, select {
+        width: 120px;
+        border: 1px solid #d0d5dd;
+        border-radius: 6px;
+        padding: 4px 8px;
+        font-size: 15px;
+        background: #f8fafc;
+        margin-right: 8px;
+    }
+    input[type="checkbox"] {
+        width: 16px;
+        margin-right: 2px;
+    }
+    #recv, #send {
+        width: 900px;
+        height: 120px;
+        border: 1px solid #d0d5dd;
+        border-radius: 8px;
+        font-size: 15px;
+        background: #f8fafc;
+        padding: 8px;
+        resize: both;
+        margin-right: 8px;
+        max-width: calc(100vw - 200px);
+        min-width: 200px;
+        box-sizing: border-box;
+    }
+    .btn {
+        width: 100px;
+        height: 36px;
+        background: linear-gradient(90deg,#4A90E2 60%,#357ABD 100%);
+        color: #fff;
+        border: none;
+        border-radius: 8px;
+        margin-right: 8px;
+        font-size: 15px;
+        font-weight: 500;
+        cursor: pointer;
+        box-shadow: 0 2px 8px rgba(74,144,226,0.08);
+        transition: background 0.2s, box-shadow 0.2s;
+    }
+    .btn:last-child { margin-right: 0; }
+    .btn:hover {
+        background: linear-gradient(90deg,#357ABD 60%,#4A90E2 100%);
+        box-shadow: 0 4px 16px rgba(74,144,226,0.15);
+    }
+    #serialLamp {
+        box-shadow: 0 0 4px #aaa;
+    }
+    #packetWindow {
+        background: #f8fafc;
+        border: 1px solid #d0d5dd;
+        border-radius: 8px;
+        padding: 12px;
+        width: 900px;
+        height: 120px;
+        overflow: auto;
+        font-size: 15px;
+        color: #333;
+    }
+    </style>
+</head>
+<body>
+    <div class="container">
+    <h2>串口参数设置</h2>
+    <div class="row">
+        <label>端口：</label><select id="port"><option value="">加载中...</option></select>
+        <label>波特率：</label>
+        <select id="baudrate">
+            <option value="300">300</option>
+            <option value="1200">1200</option>
+            <option value="2400">2400</option>
+            <option value="4800">4800</option>
+            <option value="9600">9600</option>
+            <option value="19200">19200</option>
+            <option value="38400">38400</option>
+            <option value="57600">57600</option>
+            <option value="115200" selected>115200</option>
+            <option value="128000">128000</option>
+            <option value="256000">256000</option>
+        </select>
+        <label>数据位：</label><select id="bytesize"><option>8</option><option>7</option></select>
+        <label>校验：</label><select id="parity"><option value="N">N</option><option value="E">E</option><option value="O">O</option></select>
+        <label>停止位：</label><select id="stopbits"><option>1</option><option>2</option></select>
+        <label>显示行数：</label><input id="maxlines" type="number" value="100" min="10" max="1000" style="width:60px;" />
+        <button id="serialBtn" onclick="toggleSerial()">打开串口</button>
+        <span id="serialLamp" style="display:inline-block;width:16px;height:16px;border-radius:8px;background:#c00;margin-left:8px;vertical-align:middle;"></span>
+    </div>
+    <div class="row" style="display:flex;align-items:center;">
+        <span id="serialStatus" style="color:#555;font-size:14px;white-space:nowrap;"></span>
+    </div>
+    <div class="row" style="display:flex;align-items:center;">
+        <span style="margin-left:0px;white-space:nowrap;font-weight:bold;">数据显示格式：</span>
+        <span style="margin-left:16px;white-space:nowrap;">
+            <input type="checkbox" id="hexMode" checked onchange="toggleHexCharMode('hex')" style="margin:0 2px 0 0;vertical-align:middle;"><span style="margin-right:14px;vertical-align:middle;">16进制显示</span>
+            <input type="checkbox" id="charMode" onchange="toggleHexCharMode('char')" style="margin:0 2px 0 0;vertical-align:middle;"><span style="vertical-align:middle;">字符显示</span>
+        </span>
+    </div>
+    <h2>数据收发</h2>
+    <div class="row">
+        <label>发送：</label>
+        <div style="display:inline-block;vertical-align:top;">
+            <div style="margin-bottom:4px;">
+                <button class="btn" onclick="clearSend()">清空发送区</button>
+                <button class="btn" onclick="sendData()">发送</button>
+            </div>
+            <textarea id="send" style="width:400px;height:60px;"></textarea>
+        </div>
+    </div>
+    <div class="row">
+        <label>接收：</label>
+        <div style="display:inline-block;vertical-align:top;">
+            <div style="margin-bottom:4px;">
+                <button class="btn" onclick="clearRecv()">清空接收区</button>
+                <button class="btn" onclick="readData()">手动读取</button>
+                <button class="btn" onclick="testWebSocket()">测试WebSocket</button>
+                <button class="btn" onclick="simulateSerialData()">模拟串口数据</button>
+            </div>
+            <textarea id="recv" readonly></textarea>
+        </div>
+    </div>
+    <h3>数据包解析窗口</h3>
+    <div class="row">
+        <pre id="packetWindow"></pre>
+    </div>
+    <h3>ADC实时曲线</h3>
+    <div class="row">
+        <div id="adcChart" style="width:900px;height:300px;background:#fff;border-radius:8px;"></div>
+    </div>
+    <!-- 引入 ECharts CDN -->
+    <script src="https://cdn.jsdelivr.net/npm/echarts@5.4.3/dist/echarts.min.js"></script>
+    <script>
+        const api = 'http://127.0.0.1:8000';
+    let recvLines = [];
+    let packetLines = [];
+    let lastRawData = '';
+    // ADC曲线相关
+    let adcChart = null;
+    let adcData = [];
+    let adcMaxPoints = 1024;  // 最大缓存1024个点
+    let adcChannels = 0;
+    let adcX = [];
+    let adcCount = 0;
+        let serialOpened = false;
+        let autoReadTimer = null;
+        // 页面加载时获取串口列表，并启动WebSocket接收
+        window.onload = function() {
+            fetch(api + '/list_ports')
+                .then(r => r.json())
+                .then(d => {
+                    const portSel = document.getElementById('port');
+                    portSel.innerHTML = '';
+                    if (d.ports.length === 0) {
+                        portSel.innerHTML = '<option value="">无可用串口</option>';
+                    } else {
+                        d.ports.forEach(p => {
+                            const opt = document.createElement('option');
+                            opt.value = p;
+                            opt.text = p;
+                            portSel.appendChild(opt);
+                        });
+                    }
+                });
+            // 页面刷新自动关闭串口
+            window.addEventListener('beforeunload', function() {
+                if (serialOpened) fetch(api + '/close_serial', { method: 'POST' });
+            });
+            updateSerialStatus();
+            // 初始化ECharts
+            adcChart = echarts.init(document.getElementById('adcChart'));
+            initAdcChart();
+            // 启动WebSocket接收
+            startSerialWebSocket();
+        }
+        // WebSocket实时接收串口数据
+        let serialWS = null;
+        function startSerialWebSocket() {
+            let wsUrl = 'ws://127.0.0.1:8000/ws';
+            console.log('正在连接WebSocket:', wsUrl);
+            serialWS = new WebSocket(wsUrl);
+            serialWS.onopen = function() {
+                console.log('WebSocket连接已建立');
+                document.getElementById('serialStatus').textContent += ' | WebSocket已连接';
+            };
+            serialWS.onmessage = function(e) {
+                console.log('收到数据:', e.data);
+                let hexData = e.data;
+                // 追加到接收区
+                appendRecvData(hexData);
+                // 解析数据包
+                parsePacketData(hexData);
+                // 刷新显示
+                updateRecvDisplay();
+            };
+            serialWS.onerror = function(error) {
+                console.error('WebSocket错误:', error);
+                console.error('WebSocket状态:', serialWS.readyState);
+            };
+            serialWS.onclose = function(event) {
+                console.log('WebSocket连接已关闭', event.code, event.reason);
+                // 可选：断线重连
+                setTimeout(startSerialWebSocket, 2000);
+            };
+        }
+        function toggleSerial() {
+            if (!serialOpened) {
+                openSerial();
+            } else {
+                closeSerial();
+            }
+        }
+        function openSerial() {
+            fetch(api + '/open_serial', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    port: document.getElementById('port').value,
+                    baudrate: parseInt(document.getElementById('baudrate').value),
+                    bytesize: parseInt(document.getElementById('bytesize').value),
+                    parity: document.getElementById('parity').value,
+                    stopbits: parseInt(document.getElementById('stopbits').value)
+                })
+            }).then(r => r.json()).then(d => {
+                if (d.status === 'ok') {
+                    serialOpened = true;
+                    updateSerialStatus();
+                } else {
+                    serialOpened = false;
+                    updateSerialStatus();
+                }
+            });
+        }
+        function closeSerial() {
+            fetch(api + '/close_serial', { method: 'POST' })
+                .then(r => r.json()).then(d => {
+                    serialOpened = false;
+                    updateSerialStatus();
+                });
+        }
+        function sendData() {
+            fetch(api + '/send_data', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ data: document.getElementById('send').value })
+            });
+        }
+        function clearSend() {
+            document.getElementById('send').value = '';
+        }
+        function clearRecv() {
+            recvLines = [];
+            document.getElementById('recv').value = '';
+        }
+        function readData() {
+            fetch(api + '/read_data')
+                .then(r => r.json()).then(d => {
+                    if (d.status === 'ok') {
+                        if (d.data) {
+                            appendRecvData(d.data);
+                        }
+                    }
+                });
+        }
+        function autoReadData() {
+            if (!serialOpened) return;
+            fetch(api + '/read_data')
+                .then(r => r.json())
+                .then(d => {
+                    if (d.status === 'ok' && d.data) {
+                        lastRawData = d.data;
+                        appendRecvData(d.data);
+                        parsePacketData(d.data);
+                        updateRecvDisplay();
+                    }
+                });
+        }
+        function appendRecvData(data) {
+            let lines = data.split(/\r?\n/);
+            for (let line of lines) {
+                if (line !== '') recvLines.push(line);
+            }
+            // 保留最多 maxlines 行
+            let maxlines = parseInt(document.getElementById('maxlines').value) || 100;
+            if (recvLines.length > maxlines) {
+                recvLines = recvLines.slice(recvLines.length - maxlines);
+            }
+        }
+        function updateRecvDisplay() {
+            let hexMode = document.getElementById('hexMode').checked;
+            let charMode = document.getElementById('charMode').checked;
+            let recvBox = document.getElementById('recv');
+            let showText = '';
+            if (hexMode) {
+                showText = recvLines.join('\n');
+            } else if (charMode) {
+                // 仅字符显示，尝试将16进制转为字符串
+                showText = recvLines.map(hex2str).join('\n');
+            }
+            recvBox.value = showText;
+            recvBox.scrollTop = recvBox.scrollHeight;
+        }
+            function toggleHexCharMode(mode) {
+                if (mode === 'hex') {
+                    document.getElementById('hexMode').checked = true;
+                    document.getElementById('charMode').checked = false;
+                } else {
+                    document.getElementById('hexMode').checked = false;
+                    document.getElementById('charMode').checked = true;
+                }
+                updateRecvDisplay();
+            }
+        function hex2str(hexline) {
+            // 将16进制字符串转为字符
+            let arr = hexline.split(' ');
+            let str = '';
+            for (let h of arr) {
+                let code = parseInt(h, 16);
+                if (!isNaN(code)) str += String.fromCharCode(code);
+            }
+            return str;
+        }
+        function parsePacketData(data) {
+            // 只显示最新一包
+            let lines = data.split(/\r?\n/);
+            let latest = lines[lines.length-1];
+            let arr = latest ? latest.split(' ').map(h => parseInt(h, 16)) : [];
+            if (arr.length < 9) {
+                document.getElementById('packetWindow').textContent = '';
+                return;
+            }
+            let frameHead = arr.slice(0,2).map(b=>b.toString(16).padStart(2,'0').toUpperCase()).join(' ');
+            let cmd = arr[2];
+            let chNum = arr[3];
+            let datas = [];
+            for (let i=0; i<chNum; i++) {
+                let hi = arr[4+i*2];
+                let lo = arr[5+i*2];
+                let val = (hi<<8) + lo;
+                datas.push(val);
+            }
+            let checksum = arr[arr.length-3];
+            let frameTail = arr.slice(-2).map(b=>b.toString(16).padStart(2,'0').toUpperCase()).join(' ');
+            let result = `帧头: ${frameHead}\n命令字: ${cmd}\n通道数: ${chNum}\n数据: ${datas.join(', ')}\n校验: ${checksum}\n帧尾: ${frameTail}`;
+            document.getElementById('packetWindow').textContent = result;
+
+            // 实时曲线处理
+            if (chNum > 0 && datas.length === chNum) {
+                if (adcChannels !== chNum) {
+                    adcChannels = chNum;
+                    adcData = Array.from({length: chNum}, ()=>[]);
+                    adcX = [];
+                    adcCount = 0;
+                    initAdcChart();
+                }
+                adcCount++;
+                adcX.push(adcCount);
+                if (adcX.length > adcMaxPoints) adcX.shift();
+                for (let i=0; i<chNum; i++) {
+                    adcData[i].push(datas[i]);
+                    if (adcData[i].length > adcMaxPoints) adcData[i].shift();
+                }
+                updateAdcChart();
+            }
+        }
+        function initAdcChart() {
+            let series = [];
+            for (let i=0; i<adcChannels; i++) {
+                series.push({
+                    name: '通道'+(i+1),
+                    type: 'line',
+                    data: [],
+                    showSymbol: false,
+                    smooth: true,
+                    animation: false  // 关闭动画提高性能
+                });
+            }
+            
+            adcChart.setOption({
+                tooltip: {trigger: 'axis'},
+                legend: {data: series.map(s=>s.name)},
+                grid: {left: 50, right: 20, top: 30, bottom: 40},
+                xAxis: {
+                    type: 'value',
+                    min: 0,
+                    max: 1024,
+                    splitNumber: 10,  // 固定分为10份
+                    axisLabel: {
+                        formatter: function(value) {
+                            return Math.round(value);
+                        }
+                    }
+                },
+                yAxis: {
+                    type: 'value',
+                    min: 0,
+                    max: 4000,
+                    splitNumber: 4,  // 固定分为4份
+                    axisLabel: {
+                        formatter: function(value) {
+                            return Math.round(value);
+                        }
+                    }
+                },
+                series: series
+            });
+        }
+        function updateAdcChart() {
+            let currentDataLength = adcData[0] ? adcData[0].length : 0;
+            
+            // 计算横坐标的起点和终点，实现平滑滚动
+            let xStart, xEnd;
+            if (currentDataLength <= adcMaxPoints) {
+                // 数据点少于1024个，从0开始显示
+                xStart = 0;
+                xEnd = Math.max(1024, currentDataLength);
+            } else {
+                // 数据点超过1024个，显示最新的1024个点
+                xStart = currentDataLength - adcMaxPoints;
+                xEnd = currentDataLength;
+            }
+            
+            // 调试信息
+            console.log(`数据点数量: ${currentDataLength}, X轴范围: ${xStart} - ${xEnd}`);
+            
+            // 纵坐标固定为0-4000分4份
+            let yMin = 0;
+            let yMax = 4000;
+            
+            // 准备系列数据，转换为[x, y]格式
+            let series = [];
+            for (let i=0; i<adcChannels; i++) {
+                let dataPoints = [];
+                for (let j=0; j<adcData[i].length; j++) {
+                    dataPoints.push([j, adcData[i][j]]);
+                }
+                series.push({
+                    name: '通道'+(i+1),
+                    type: 'line',
+                    data: dataPoints,
+                    showSymbol: false,
+                    smooth: true,
+                    animation: false
+                });
+            }
+            
+            adcChart.setOption({
+                xAxis: {
+                    min: xStart,
+                    max: xEnd,
+                    splitNumber: 10,  // 固定分为10份
+                    axisLabel: {
+                        formatter: function(value) {
+                            return Math.round(value);
+                        }
+                    }
+                },
+                yAxis: {
+                    min: yMin,
+                    max: yMax,
+                    splitNumber: 4  // 固定分为4份
+                },
+                series: series
+            }, true);  // 强制刷新图表
+        }
+        function testWebSocket() {
+            console.log('开始测试WebSocket...');
+            console.log('WebSocket状态:', serialWS ? serialWS.readyState : 'null');
+            fetch(api + '/test_send', { method: 'POST' })
+                .then(r => r.json())
+                .then(d => {
+                    console.log('测试数据发送:', d);
+                    console.log('等待WebSocket接收数据...');
+                })
+                .catch(e => {
+                    console.error('测试失败:', e);
+                });
+        }
+        
+        function simulateSerialData() {
+            console.log('开始模拟串口数据...');
+            fetch(api + '/simulate_serial_data', { method: 'POST' })
+                .then(r => r.json())
+                .then(d => {
+                    console.log('模拟数据发送:', d);
+                    console.log('等待WebSocket接收数据...');
+                })
+                .catch(e => {
+                    console.error('模拟失败:', e);
+                });
+        }
+        
+        function updateSerialStatus() {
+            let statusText = '';
+            let lamp = document.getElementById('serialLamp');
+            let btn = document.getElementById('serialBtn');
+            let port = document.getElementById('port').value;
+            let baudrate = document.getElementById('baudrate').value;
+            let bytesize = document.getElementById('bytesize').value;
+            let parity = document.getElementById('parity').value;
+            let stopbits = document.getElementById('stopbits').value;
+            if (serialOpened) {
+                statusText = `串口已打开：${port} 波特率:${baudrate} 数据位:${bytesize} 校验:${parity} 停止位:${stopbits}`;
+                lamp.style.background = '#0c0';
+                btn.textContent = '关闭串口';
+            } else {
+                statusText = '串口已关闭';
+                lamp.style.background = '#c00';
+                btn.textContent = '打开串口';
+            }
+            document.getElementById('serialStatus').textContent = statusText;
+        }
+    </script>
+    </div>
+</body>
+</html>

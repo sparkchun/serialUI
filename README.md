@@ -78,7 +78,7 @@ serialUI/
 
 1. **克隆项目**
 ```bash
-git clone https://github.com/your-username/serialUI.git
+git clone https://github.com/sparkchun/serialUI.git
 cd serialUI
 ```
 
